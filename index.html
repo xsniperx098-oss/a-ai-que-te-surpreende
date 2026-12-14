@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#190b2c" />
+  <meta name="description" content="Monte seu açaí do seu jeito. Conheça o cardápio do Açaí que te surpreende." />
+  <title>Açaí que te surpreende — seu momento, do seu jeito</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="Açaí que te surpreende - início"><span class="brand-mark">a<span>!</span></span><span class="brand-name">açaí que te<br><b>surpreende</b></span></a>
+    <nav class="desktop-nav" aria-label="Navegação principal"><a href="#inicio" data-nav="inicio">Início</a><a href="#cardapio" data-nav="cardapio">Cardápio</a><a href="#sobre" data-nav="sobre">Sobre nós</a></nav>
+    <button class="cart-trigger" id="open-cart" aria-label="Abrir carrinho"><span>Meu pedido</span><span class="cart-icon">♧</span><span class="cart-count" id="cart-count">0</span></button>
+  </header>
+  <main>
+<section class="hero page-section" id="inicio">
+      <div class="hero-copy"><div class="eyebrow"><i></i> FEITO PRA SURPREENDER</div><h1>Seu momento.<br /><span>Do seu jeito.</span></h1><p>Açaí cremoso, combinações incríveis e aquela liberdade gostosa de montar cada colherada.</p><div class="hero-actions"><a class="button button-yellow" href="#cardapio">Ver cardápio <span>↗</span></a><a class="text-link" href="#como-funciona">Como pedir <span>↓</span></a></div><div class="hero-note"><span class="sparkle">✳</span><span>Escolha. Combine. <b>Surpreenda-se.</b></span></div></div>
+      <div class="hero-art" aria-label="Ilustração decorativa de tigela de açaí"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><span class="float-tag tag-top">seu mix<br /><b>favorito</b></span><span class="float-tag tag-bottom">feito na<br /><b>hora ✦</b></span><div class="hero-bowl"><div class="bowl-fruit">🍌 🍓</div><div class="bowl-acai"></div><div class="bowl-base"></div></div><div class="hero-sticker">+<br /><small>do seu jeito</small></div></div>
+      <div class="hero-bottom"><span>01 — AÇAÍ & CREMES</span><span>DESLIZE PARA DESCOBRIR <b>↓</b></span></div>
+    </section>
+<section class="welcome page-section" id="como-funciona"><div class="section-kicker">A GENTE ACREDITA EM</div><h2>Combinações que<br /><em>têm a sua cara.</em></h2><div class="welcome-grid"><article><span class="welcome-number">01</span><div class="welcome-icon">✳</div><h3>Você escolhe</h3><p>Tamanhos e sabores para começar do seu jeito.</p></article><article><span class="welcome-number">02</span><div class="welcome-icon">＋</div><h3>Você combina</h3><p>Frutas, coberturas e adicionais que fazem sentido pra você.</p></article><article><span class="welcome-number">03</span><div class="welcome-icon">♡</div><h3>A gente prepara</h3><p>Seu pedido montado com carinho, fresquinho pra aproveitar.</p></article></div></section>
+<section class="menu-section page-section" id="cardapio"><div class="section-head"><div><div class="section-kicker">ESCOLHA SEU FAVORITO</div><h2>Cardápio <em>da casa</em></h2></div><span class="menu-caption">Um começo delicioso<br />para a sua combinação.</span></div><div class="category-pills" id="category-pills"></div><div class="product-grid" id="product-grid"></div></section>
+<section class="build-banner"><div class="banner-symbol">✳</div><div><span>O SEU AÇAÍ, A SUA REGRA</span><h2>Deixa a criatividade<br />falar mais alto.</h2></div><a class="button button-outline" href="#cardapio">Montar meu açaí <span>↗</span></a><div class="banner-orb"></div></section>
+<section class="about page-section" id="sobre"><div class="about-copy"><div class="section-kicker">MAIS QUE UM AÇAÍ</div><h2>Um carinho<br />em forma de <em>colher.</em></h2><p>O Açaí que te surpreende nasceu para transformar uma pausa simples em um momento especial. Escolha seus sabores, monte sua combinação e aproveite do seu jeito.</p><div class="about-signature">Com carinho, <b>Açaí que te surpreende ✳</b></div></div><div class="about-card"><div class="about-card-art">✳</div><div class="about-card-bottom"><span>VEM DO SEU JEITO</span><span>feito com carinho ♡</span></div></div></section>
+<section class="contact-band"><div><span class="section-kicker">FICOU COM VONTADE?</span><h2>Seu próximo favorito<br />está a <em>uma escolha.</em></h2></div><a class="button button-yellow" href="#cardapio">Fazer meu pedido <span>↗</span></a></section>
+</main>
+  <footer><a class="brand" href="#inicio"><span class="brand-mark">a<span>!</span></span><span class="brand-name">açaí que te<br><b>surpreende</b></span></a><span>Feito com carinho. E com a sua cara. <b>✳</b></span><a href="#sobre">Sobre a gente ↑</a></footer>
+  <div class="drawer-backdrop" id="drawer-backdrop"></div><aside class="drawer" id="cart-drawer" aria-label="Seu pedido"><div class="drawer-head"><div><span class="section-kicker">SUA ESCOLHA</span><h2>Seu pedido <span class="cart-count" id="drawer-count">0</span></h2></div><button class="close-button" id="close-cart" aria-label="Fechar carrinho">×</button></div><div class="drawer-body" id="cart-items"></div><div class="drawer-footer" id="drawer-footer"></div></aside>
+  <div class="modal-backdrop" id="modal-backdrop"><section class="product-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button class="close-button modal-close" id="close-modal" aria-label="Fechar">×</button><div id="modal-content"></div></section></div>
+  <div class="toast" id="toast" role="status"></div>
+<template id="delivery-form-template">
+  <div class="checkout-form">
+    <p class="fee-note">Atendemos toda a cidade. {{DELIVERY_HINT}}</p>
+    <label>Nome completo<input name="name" autocomplete="name" required value="{{NAME}}" placeholder="Como podemos te chamar?"></label>
+    <label>Telefone<input name="phone" type="tel" autocomplete="tel" required value="{{PHONE}}" placeholder="(00) 00000-0000"></label>
+    <label>Rua<input name="street" autocomplete="street-address" required value="{{STREET}}" placeholder="Nome da rua"></label>
+    <label>Número<input name="number" required value="{{NUMBER}}" placeholder="Número ou s/n"></label>
+    <label>Bairro<input name="neighborhood" required value="{{NEIGHBORHOOD}}" placeholder="Seu bairro"></label>
+    <label>Ponto de referência (opcional)<input name="reference" value="{{REFERENCE}}" placeholder="Portão, comércio próximo..."></label>
+    <label>Forma de pagamento<select name="payment">
+      <option value="Dinheiro" {{SELECT_CASH}}>Dinheiro</option>
+      <option value="Pix" {{SELECT_PIX}}>Pix</option>
+      <option value="Cartão" {{SELECT_CARD}}>Cartão (+ {{CARD_FEE}})</option>
+    </select></label>
+    <div class="fee-note" id="payment-fee-note">{{CARD_FEE_HINT}}</div>
+    <div class="fee-note">Taxa de entrega: {{DELIVERY_FEE}}</div>
+  </div>
+</template>
+
+<template id="review-template">
+  <div class="review-box">
+    <h3>Itens do pedido</h3>
+    {{PRODUCTS}}
+    <p><b>Subtotal: {{SUBTOTAL}}</b></p>
+    <p>Entrega: {{DELIVERY_FEE}}{{CARD_FEE_LINE}}</p>
+    <p><b>Total{{PARTIAL_LABEL}}: {{TOTAL}}{{PENDING_DELIVERY}}</b></p>
+  </div>
+  <div class="review-box">
+    <h3>Entrega e pagamento</h3>
+    <p>{{CUSTOMER}} · {{PHONE}}<br>Rua: {{STREET}}<br>Número: {{NUMBER}}<br>Bairro: {{NEIGHBORHOOD}}<br>Referência: {{REFERENCE}}<br>Pagamento: {{PAYMENT}}</p>
+  </div>
+</template>
+
+<template id="finalization-template">
+  <div class="review-box">
+    <h3>Pedido preparado para envio</h3>
+    <p>Confira os dados da revisão e envie a mensagem pronta pelo WhatsApp da loja.</p>
+  </div>
+</template>
+
+  <script src="config.js"></script><script src="app.js"></script>
+</body>
+</html>
