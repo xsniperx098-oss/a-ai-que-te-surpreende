@@ -3,8 +3,6 @@
   const cfg = window.STORE_CONFIG;
   const ingredientGroups = ['addOns', 'toppings', 'fruits', 'flavors', 'creamFlavors', 'bottleFlavors'];
   const defaultIngredients = Object.fromEntries(ingredientGroups.map(group => [group, [...(cfg[group] || [])]]));
-  const savedIngredients = (() => { try { return JSON.parse(localStorage.getItem('acai-ingredients-v1') || '{}'); } catch (err) { return {}; } })();
-  ingredientGroups.forEach(group => { if (Array.isArray(savedIngredients[group])) cfg[group] = savedIngredients[group]; });
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const money = n => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
@@ -18,12 +16,34 @@
   const getStored = (key, fallback) => { try { const value = JSON.parse(localStorage.getItem(key)); return value == null ? fallback : value; } catch (err) { return fallback; } };
   let cart = getStored('acai-cart-v1', []), category = 'Todos', modalProduct = null, editingId = null, checkoutStep = '', toastTimer;
   const delivery = getStored('acai-delivery-v1', { name: '', phone: '', street: '', number: '', neighborhood: '', reference: '', payment: 'Pix' });
+  let adminAccessToken = '', ingredientsReady = false;
+  const hasSharedStore = () => Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey);
+  function supabaseHeaders(token = '') {
+    const headers = { apikey: cfg.supabaseAnonKey, 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  }
+  function applyIngredients(ingredients) { ingredientGroups.forEach(group => { if (Array.isArray(ingredients[group])) cfg[group] = ingredients[group].filter(value => typeof value === 'string'); }); }
+  async function loadSharedIngredients() {
+    if (!hasSharedStore()) return;
+    try {
+      const response = await fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/rest/v1/store_settings?select=ingredients&id=eq.1`, { headers: supabaseHeaders() });
+      if (!response.ok) throw new Error('Não foi possível carregar os sabores compartilhados.');
+      const rows = await response.json();
+      if (!rows.length || !rows[0].ingredients) throw new Error('A tabela de sabores ainda não foi configurada.');
+      applyIngredients(rows[0].ingredients); ingredientsReady = true;
+    } catch (error) {
+      console.error(error);
+      $('#admin-error').textContent = 'Não consegui carregar os sabores compartilhados. Confira a configuração do Supabase.';
+    }
+  }
   function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800); }
   function persist() { localStorage.setItem('acai-cart-v1', JSON.stringify(cart)); renderCart(); }
   function productById(id) { return cfg.products.find(p => p.id === id); }
   function unitPrice(item) {
     const product = productById(item.productId); if (!product) return 0;
     const size = product.sizes.find(s => s.label === item.size); let price = size ? size.price : 0;
+    price += (item.extraCream || 0) * cfg.extraCreamPrice;
     for (const name of [...(item.addOns || []), ...(item.fruits || [])]) if (hasOwn(cfg.additionalPrices, name)) price += Number(cfg.additionalPrices[name]) || 0;
     return price;
   }
@@ -54,7 +74,7 @@
     }
     body.innerHTML = cart.map(item => {
       const product = productById(item.productId); if (!product) return '';
-      const detail = [item.size, item.creamMode === 'plain' ? 'Só creme' : item.creamMode === 'with-addons' ? 'Só creme com adicionais' : '', item.creamFlavor ? `Sabor: ${item.creamFlavor}` : '', item.bottleFlavor ? `Sabor: ${item.bottleFlavor}` : '', item.flavors && item.flavors.length ? `Sabores: ${item.flavors.join(', ')}` : '', item.addOns && item.addOns.length ? `Adicionais: ${item.addOns.join(', ')}` : '', item.toppings && item.toppings.length ? `Calda: ${item.toppings.join(', ')}` : '', item.fruits && item.fruits.length ? `Fruta: ${item.fruits.join(', ')}` : ''].filter(Boolean).join(' · ');
+      const detail = [item.size, item.creamMode === 'plain' ? 'Só creme' : item.creamMode === 'with-addons' ? 'Só creme com adicionais' : '', item.creamFlavor ? `Sabor: ${item.creamFlavor}` : '', item.bottleFlavor ? `Sabor: ${item.bottleFlavor}` : '', item.flavors && item.flavors.length ? `Sabores: ${item.flavors.join(', ')}` : '', item.addOns && item.addOns.length ? `Adicionais: ${item.addOns.join(', ')}` : '', item.toppings && item.toppings.length ? `Calda: ${item.toppings.join(', ')}` : '', item.fruits && item.fruits.length ? `Fruta: ${item.fruits.join(', ')}` : '', item.extraCream ? `Creme adicional ×${item.extraCream} (+${money(item.extraCream * cfg.extraCreamPrice)})` : ''].filter(Boolean).join(' · ');
       return `<div class="cart-item"><div class="cart-item-top"><div><h3>${safe(product.name)}</h3><p>${safe(detail)}</p><button class="remove-item edit-cart-item" data-id="${safe(item.id)}">Editar personalização</button></div><span class="cart-item-total">${money(unitPrice(item) * item.qty)}</span></div><div class="cart-controls"><div class="qty-control"><button data-qty="-1" data-id="${safe(item.id)}" aria-label="Diminuir quantidade">−</button><span>${item.qty}</span><button data-qty="1" data-id="${safe(item.id)}" aria-label="Aumentar quantidade">+</button></div><button class="remove-item" data-remove="${safe(item.id)}">Remover</button></div></div>`;
     }).join('');
     const fee = cfg.deliveryFee == null ? `<div class="fee-note">Entrega: valor a combinar (não incluído)</div>` : `<div class="fee-note">Entrega: ${money(cfg.deliveryFee)}</div>`;
@@ -76,18 +96,22 @@
     const creamModeMarkup = modalProduct.id === 'creme' ? `<label class="form-label">COMO VOCÊ PREFERE?</label><div class="cream-mode-options"><button type="button" class="cream-mode-option ${creamMode === 'plain' ? 'selected' : ''}" data-cream-mode="plain">Só creme</button><button type="button" class="cream-mode-option ${creamMode === 'with-addons' ? 'selected' : ''}" data-cream-mode="with-addons">Só creme com adicionais</button></div>` : '';
     const creamFlavorMarkup = ['creme', 'acai'].includes(modalProduct.id) ? field(modalProduct.id === 'creme' ? 'ESCOLHA O SABOR DO CREME' : 'SABOR DO CREME', cfg.creamFlavors || [], 'creamFlavor', 1, original.creamFlavor ? [original.creamFlavor] : []) : '';
     const bottleFlavorMarkup = modalProduct.id === 'garrafinha' ? field('ESCOLHA O SABOR', cfg.bottleFlavors || [], 'bottleFlavor', 1, original.bottleFlavor ? [original.bottleFlavor] : []) : '';
+    let creamQty = original.extraCream || 0;
+    const creamExtraMarkup = ['acai', 'creme'].includes(modalProduct.id) ? `<div class="cream-extra-head"><label class="form-label">CREME ADICIONAL · +${money(cfg.extraCreamPrice)} CADA</label><div class="qty-control"><button type="button" id="cream-minus" aria-label="Diminuir creme adicional">−</button><span id="cream-qty">${creamQty}</span><button type="button" id="cream-plus" aria-label="Adicionar creme extra">+</button></div></div>` : '';
     const extrasMarkup = modalProduct.id === 'garrafinha' ? '' : `${cfg.flavors.length ? `${field('SABORES', cfg.flavors, 'flavors', 2, original.flavors || [])}<div class="choice-hint">Escolha até 2 sabores.</div>` : ''}${field('ADICIONAIS', cfg.addOns, 'addOns', 4, original.addOns || [])}<div class="choice-hint">${isAcai ? 'Açaí inclui até 4 adicionais e 1 calda.' : 'Escolha até 4 adicionais.'} Itens sem preço cadastrado ficam a combinar.</div>${field('COBERTURA / CALDA', cfg.toppings, 'toppings', 1, original.toppings || [])}${field('FRUTA', cfg.fruits, 'fruits', 1, original.fruits || [])}`;
     const hideCreamExtras = modalProduct.id === 'creme' && creamMode === 'plain';
-    $('#modal-content').innerHTML = `<span class="section-kicker">MONTE DO SEU JEITO</span><h2 class="modal-title" id="modal-title">${safe(modalProduct.name)}</h2><p class="modal-desc">${safe(modalProduct.description)}</p><label class="form-label">ESCOLHA O TAMANHO</label><div class="size-options">${sizes.map(s => `<button type="button" class="option-card ${s.label === chosenSize ? 'selected' : ''}" data-size="${safe(s.label)}"><b>${safe(s.label)}</b><span>${money(s.price)}</span></button>`).join('')}</div>${creamModeMarkup}${creamFlavorMarkup}${bottleFlavorMarkup}<div id="cream-extras" ${hideCreamExtras ? 'hidden' : ''}>${extrasMarkup}</div><div class="modal-bottom"><span class="modal-price" id="modal-price">${money(sizes.find(s=>s.label===chosenSize).price)} <small>por unidade</small></span><button type="button" class="button button-yellow" id="save-product">${editingId ? 'Salvar alterações' : 'Adicionar ao pedido'} <span>↗</span></button></div>`;
+    $('#modal-content').innerHTML = `<span class="section-kicker">MONTE DO SEU JEITO</span><h2 class="modal-title" id="modal-title">${safe(modalProduct.name)}</h2><p class="modal-desc">${safe(modalProduct.description)}</p><label class="form-label">ESCOLHA O TAMANHO</label><div class="size-options">${sizes.map(s => `<button type="button" class="option-card ${s.label === chosenSize ? 'selected' : ''}" data-size="${safe(s.label)}"><b>${safe(s.label)}</b><span>${money(s.price)}</span></button>`).join('')}</div>${creamModeMarkup}${creamFlavorMarkup}${bottleFlavorMarkup}<div id="cream-extras" ${hideCreamExtras ? 'hidden' : ''}>${extrasMarkup}</div>${creamExtraMarkup}<div class="modal-bottom"><span class="modal-price" id="modal-price">${money(sizes.find(s=>s.label===chosenSize).price + creamQty * cfg.extraCreamPrice)} <small>por unidade</small></span><button type="button" class="button button-yellow" id="save-product">${editingId ? 'Salvar alterações' : 'Adicionar ao pedido'} <span>↗</span></button></div>`;
     $$('[data-cream-mode]').forEach(b => b.addEventListener('click', () => {
       creamMode = b.dataset.creamMode;
       $$('[data-cream-mode]').forEach(x => x.classList.toggle('selected', x === b));
       $('#cream-extras').hidden = creamMode === 'plain';
       if (creamMode === 'plain') refreshPrice();
     }));
-    const refreshPrice = () => { const base = sizes.find(s => s.label === chosenSize).price; $('#modal-price').innerHTML = `${money(base)} <small>por unidade</small>`; };
+    const refreshPrice = () => { const base = sizes.find(s => s.label === chosenSize).price; $('#modal-price').innerHTML = `${money(base + creamQty * cfg.extraCreamPrice)} <small>por unidade</small>`; };
     $$('.option-card').forEach(b => b.addEventListener('click', () => { chosenSize = b.dataset.size; $$('.option-card').forEach(x => x.classList.toggle('selected', x === b)); refreshPrice(); }));
     $$('.choice-chip').forEach(b => b.addEventListener('click', () => { const group = b.closest('.choice-list'), limit = Number(group.dataset.limit); if (group.dataset.choiceGroup === 'creamFlavor' || group.dataset.choiceGroup === 'bottleFlavor') { $$('.choice-chip.selected', group).forEach(x => x.classList.remove('selected')); b.classList.add('selected'); return; } if (!b.classList.contains('selected') && $$('.choice-chip.selected', group).length >= limit) return toast(`Você pode escolher até ${limit}.`); b.classList.toggle('selected'); }));
+    if ($('#cream-minus')) $('#cream-minus').onclick = () => { creamQty = Math.max(0, creamQty - 1); $('#cream-qty').textContent = creamQty; refreshPrice(); };
+    if ($('#cream-plus')) $('#cream-plus').onclick = () => { creamQty++; $('#cream-qty').textContent = creamQty; refreshPrice(); };
     $('#save-product').onclick = () => {
       const choices = key => $$('.choice-list', $('#modal-content')).find(x => x.dataset.choiceGroup === key) ? $$('.choice-chip.selected', $$('.choice-list', $('#modal-content')).find(x => x.dataset.choiceGroup === key)).map(x => x.dataset.choice) : [];
       const creamFlavor = choices('creamFlavor')[0] || '';
@@ -96,7 +120,7 @@
       if (productId === 'garrafinha' && !bottleFlavor) return toast('Escolha um sabor para a garrafinha.');
       const plainCream = productId === 'creme' && creamMode === 'plain';
       const noExtras = plainCream || productId === 'garrafinha';
-      const next = { id: editingId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, productId, size: chosenSize, creamMode: productId === 'creme' ? creamMode : undefined, creamFlavor: ['creme', 'acai'].includes(productId) ? creamFlavor : '', bottleFlavor: productId === 'garrafinha' ? bottleFlavor : '', flavors: noExtras ? [] : choices('flavors'), addOns: noExtras ? [] : choices('addOns'), toppings: noExtras ? [] : choices('toppings'), fruits: noExtras ? [] : choices('fruits'), extraCream: 0, qty: original.qty || 1 };
+      const next = { id: editingId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, productId, size: chosenSize, creamMode: productId === 'creme' ? creamMode : undefined, creamFlavor: ['creme', 'acai'].includes(productId) ? creamFlavor : '', bottleFlavor: productId === 'garrafinha' ? bottleFlavor : '', flavors: noExtras ? [] : choices('flavors'), addOns: noExtras ? [] : choices('addOns'), toppings: noExtras ? [] : choices('toppings'), fruits: noExtras ? [] : choices('fruits'), extraCream: ['creme', 'acai'].includes(productId) ? creamQty : 0, qty: original.qty || 1 };
       if (editingId) cart = cart.map(x => x.id === editingId ? next : x); else cart.push(next);
       persist(); closeModal(); toast(editingId ? 'Personalização atualizada.' : 'Adicionado ao pedido.');
     };
@@ -125,7 +149,7 @@
     localStorage.setItem('acai-delivery-v1', JSON.stringify(delivery)); cart.forEach(i => i.payment = delivery.payment); persist(); return true;
   }
   function reviewMarkup() {
-    const products = cart.map(i => { const product = productById(i.productId); const mode = i.creamMode === 'plain' ? 'Só creme' : i.creamMode === 'with-addons' ? 'Só creme com adicionais' : ''; return `<p><b>${i.qty}× ${safe(product ? product.name : '')} · ${safe(i.size)}</b>${mode ? `<br>${safe(mode)}` : ''}${i.creamFlavor ? `<br>Sabor: ${safe(i.creamFlavor)}` : ''}${i.bottleFlavor ? `<br>Sabor: ${safe(i.bottleFlavor)}` : ''}<br>${safe([...(i.flavors||[]), ...(i.addOns||[]), ...(i.toppings||[]), ...(i.fruits||[])].join(', ') || (mode === 'Só creme' ? 'Sem adicionais' : 'Sem complementos'))} — ${money(unitPrice(i) * i.qty)}</p>`; }).join('');
+    const products = cart.map(i => { const product = productById(i.productId); const mode = i.creamMode === 'plain' ? 'Só creme' : i.creamMode === 'with-addons' ? 'Só creme com adicionais' : ''; return `<p><b>${i.qty}× ${safe(product ? product.name : '')} · ${safe(i.size)}</b>${mode ? `<br>${safe(mode)}` : ''}${i.creamFlavor ? `<br>Sabor: ${safe(i.creamFlavor)}` : ''}${i.bottleFlavor ? `<br>Sabor: ${safe(i.bottleFlavor)}` : ''}${i.extraCream ? `<br>Creme adicional ×${i.extraCream} (+${money(i.extraCream * cfg.extraCreamPrice)})` : ''}<br>${safe([...(i.flavors||[]), ...(i.addOns||[]), ...(i.toppings||[]), ...(i.fruits||[])].join(', ') || (mode === 'Só creme' ? 'Sem adicionais' : 'Sem complementos'))} — ${money(unitPrice(i) * i.qty)}</p>`; }).join('');
     return fillTemplate('review-template', {
       PRODUCTS: products, SUBTOTAL: money(subTotal()), DELIVERY_FEE: cfg.deliveryFee == null ? 'a combinar' : money(cfg.deliveryFee),
       CARD_FEE_LINE: delivery.payment === 'Cartão' ? ` · Acréscimo: ${money(cfg.cardFee)} por pedido` : '',
@@ -156,7 +180,7 @@
   }
   function whatsappMessage() {
     const rows = cart.map(i => {
-      const p = productById(i.productId); const details = [...(i.creamMode ? [`Opção: ${i.creamMode === 'plain' ? 'só creme' : 'só creme com adicionais'}`] : []), ...(i.creamFlavor ? [`Sabor: ${i.creamFlavor}`] : []), ...(i.bottleFlavor ? [`Sabor: ${i.bottleFlavor}`] : []), ...(i.flavors||[]).map(x=>`Sabor: ${x}`), ...(i.addOns||[]).map(x=>`Adicional: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`), ...(i.toppings||[]).map(x=>`Calda: ${x}`), ...(i.fruits||[]).map(x=>`Fruta: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`)];
+      const p = productById(i.productId); const details = [...(i.creamMode ? [`Opção: ${i.creamMode === 'plain' ? 'só creme' : 'só creme com adicionais'}`] : []), ...(i.creamFlavor ? [`Sabor: ${i.creamFlavor}`] : []), ...(i.bottleFlavor ? [`Sabor: ${i.bottleFlavor}`] : []), ...(i.flavors||[]).map(x=>`Sabor: ${x}`), ...(i.addOns||[]).map(x=>`Adicional: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`), ...(i.toppings||[]).map(x=>`Calda: ${x}`), ...(i.fruits||[]).map(x=>`Fruta: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`), ...(i.extraCream ? [`Creme adicional: ${i.extraCream} (+${money(i.extraCream*cfg.extraCreamPrice)})`] : [])];
       return `• ${i.qty}x ${p.name} (${i.size})${details.length ? `\n  ${details.join('\n  ')}` : ''}\n  ${money(unitPrice(i)*i.qty)}`;
     });
     return [`Olá! Quero fazer este pedido:`, ``, `*Cliente:* ${delivery.name}`, `*Telefone:* ${delivery.phone}`, `*Rua:* ${delivery.street}`, `*Número:* ${delivery.number}`, `*Bairro:* ${delivery.neighborhood}`, `*Referência:* ${delivery.reference || 'Não informada'}`, ``, `*Itens:*`, ...rows, ``, `*Pagamento:* ${delivery.payment}${delivery.payment==='Cartão'?` (+ ${money(cfg.cardFee)} por pedido)`:''}`, `*Subtotal:* ${money(subTotal())}`, `*Entrega:* ${cfg.deliveryFee == null ? 'a combinar' : money(cfg.deliveryFee)}`, `*Total:* ${money(orderTotal())}${cfg.deliveryFee == null ? ' + entrega a combinar' : ''}`].join('\n');
@@ -165,35 +189,61 @@
     const group = $('#ingredient-group').value;
     $('#admin-ingredient-list').innerHTML = (cfg[group] || []).map((name, index) => `<div class="admin-ingredient"><span>${safe(name)}</span><button type="button" class="admin-remove" data-remove-ingredient="${index}" aria-label="Remover ${safe(name)}">Remover</button></div>`).join('') || '<p class="admin-empty">Nenhum ingrediente cadastrado.</p>';
   }
-  function saveIngredients() {
-    localStorage.setItem('acai-ingredients-v1', JSON.stringify(Object.fromEntries(ingredientGroups.map(group => [group, cfg[group] || []]))));
-    renderAdminIngredients();
+  async function saveIngredients(nextIngredients) {
+    if (!hasSharedStore() || !ingredientsReady || !adminAccessToken) throw new Error('O banco compartilhado ainda não está conectado.');
+    const response = await fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/rest/v1/store_settings?id=eq.1`, {
+      method: 'PATCH', headers: { ...supabaseHeaders(adminAccessToken), Prefer: 'return=minimal' },
+      body: JSON.stringify({ ingredients: nextIngredients })
+    });
+    if (!response.ok) throw new Error('Não foi possível salvar no banco compartilhado. Confira o login e as políticas do Supabase.');
+    applyIngredients(nextIngredients); renderAdminIngredients(); renderProducts();
   }
-  function resetIngredients() {
-    ingredientGroups.forEach(group => { cfg[group] = [...defaultIngredients[group]]; });
-    localStorage.removeItem('acai-ingredients-v1'); renderAdminIngredients(); toast('Ingredientes restaurados ao padrão.');
+  async function resetIngredients() {
+    try {
+      const defaults = Object.fromEntries(ingredientGroups.map(group => [group, [...defaultIngredients[group]]]));
+      await saveIngredients(defaults); toast('Ingredientes padrão restaurados para todos os clientes.');
+    } catch (error) { toast(error.message); }
   }
-  function openAdmin() { $('#admin-backdrop').classList.add('open'); document.body.style.overflow = 'hidden'; if ($('#admin-panel').hidden) setTimeout(() => $('#admin-password').focus(), 50); }
+  function openAdmin() { $('#admin-backdrop').classList.add('open'); document.body.style.overflow = 'hidden'; if ($('#admin-panel').hidden) setTimeout(() => $('#admin-email').focus(), 50); }
   function closeAdmin() { $('#admin-backdrop').classList.remove('open'); document.body.style.overflow = ''; }
   $('#category-pills').addEventListener('click', e => { const button = e.target.closest('[data-category]'); if (button) { category = button.dataset.category; renderCategories(); renderProducts(); } });
   $('#product-grid').addEventListener('click', e => { const button = e.target.closest('[data-product]'); if (button) openModal(button.dataset.product); });
   $('#open-cart').onclick = openCart; $('#close-cart').onclick = closeCart; $('#drawer-backdrop').onclick = closeCart;
   $('#open-admin').onclick = openAdmin; $('#close-admin').onclick = closeAdmin;
   $('#admin-backdrop').addEventListener('click', e => { if (e.target === $('#admin-backdrop')) closeAdmin(); });
-  function loginAdmin() {
-    if ($('#admin-password').value !== '101010') { $('#admin-error').textContent = 'Senha incorreta.'; return; }
-    $('#admin-login').hidden = true; $('#admin-panel').hidden = false; renderAdminIngredients();
+  async function loginAdmin() {
+    const email = $('#admin-email').value.trim(), password = $('#admin-password').value;
+    if (!hasSharedStore()) { $('#admin-error').textContent = 'O banco compartilhado ainda não foi configurado.'; return; }
+    if (!ingredientsReady) { $('#admin-error').textContent = 'Não consegui conectar ao banco compartilhado. Confira o Supabase.'; return; }
+    $('#admin-error').textContent = 'Entrando...';
+    try {
+      const response = await fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/auth/v1/token?grant_type=password`, { method: 'POST', headers: supabaseHeaders(), body: JSON.stringify({ email, password }) });
+      const session = await response.json();
+      if (!response.ok || !session.access_token) throw new Error('E-mail ou senha incorretos.');
+      adminAccessToken = session.access_token;
+      $('#admin-login').hidden = true; $('#admin-panel').hidden = false; $('#admin-error').textContent = ''; renderAdminIngredients();
+    } catch (error) { $('#admin-error').textContent = error.message || 'Não consegui entrar no admin.'; }
   }
   $('#admin-login-button').onclick = loginAdmin;
   $('#admin-password').addEventListener('keydown', e => { if (e.key === 'Enter') loginAdmin(); });
+  $('#admin-logout').onclick = () => {
+    adminAccessToken = ''; $('#admin-panel').hidden = true; $('#admin-login').hidden = false;
+    $('#admin-email').value = ''; $('#admin-password').value = ''; closeAdmin();
+  };
   $('#ingredient-group').addEventListener('change', renderAdminIngredients);
   $('#admin-add-form').addEventListener('submit', e => {
     e.preventDefault(); const group = $('#ingredient-group').value; const name = $('#ingredient-name').value.trim(); if (!name) return;
-    cfg[group] = cfg[group] || [];
-    if (cfg[group].some(value => value.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'))) { $('#ingredient-name').setCustomValidity('Esse ingrediente já existe.'); $('#ingredient-name').reportValidity(); $('#ingredient-name').setCustomValidity(''); return; }
-    cfg[group].push(name); $('#ingredient-name').value = ''; saveIngredients();
+    const next = Object.fromEntries(ingredientGroups.map(key => [key, [...(cfg[key] || [])]]));
+    if (next[group].some(value => value.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'))) { $('#ingredient-name').setCustomValidity('Esse ingrediente já existe.'); $('#ingredient-name').reportValidity(); $('#ingredient-name').setCustomValidity(''); return; }
+    next[group].push(name);
+    saveIngredients(next).then(() => { $('#ingredient-name').value = ''; toast('Salvo para todos os clientes.'); }).catch(error => toast(error.message));
   });
-  $('#admin-ingredient-list').addEventListener('click', e => { const button = e.target.closest('[data-remove-ingredient]'); if (!button) return; cfg[$('#ingredient-group').value].splice(Number(button.dataset.removeIngredient), 1); saveIngredients(); });
+  $('#admin-ingredient-list').addEventListener('click', e => {
+    const button = e.target.closest('[data-remove-ingredient]'); if (!button) return;
+    const next = Object.fromEntries(ingredientGroups.map(key => [key, [...(cfg[key] || [])]]));
+    next[$('#ingredient-group').value].splice(Number(button.dataset.removeIngredient), 1);
+    saveIngredients(next).then(() => toast('Removido para todos os clientes.')).catch(error => toast(error.message));
+  });
   $('#reset-ingredients').onclick = resetIngredients;
   $('#close-modal').onclick = closeModal; $('#modal-backdrop').addEventListener('click', e => { if (e.target === $('#modal-backdrop')) closeModal(); });
   $('#cart-items').addEventListener('click', e => {
@@ -217,7 +267,7 @@
   });
   $('#drawer-footer').addEventListener('click', e => { if (e.target.closest('#begin-checkout')) goCheckout(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeCart(); closeAdmin(); } });
-  renderCategories(); renderProducts(); renderCart();
+  loadSharedIngredients().finally(() => { renderCategories(); renderProducts(); renderCart(); });
   const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { $$('.desktop-nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === entry.target.id)); } }), { rootMargin: '-35% 0px -55% 0px' });
   $$('.page-section[id]').forEach(section => observer.observe(section));
 })();
