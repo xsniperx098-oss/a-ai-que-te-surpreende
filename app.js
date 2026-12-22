@@ -1,10 +1,6 @@
 (() => {
   'use strict';
   const cfg = window.STORE_CONFIG;
-  const ingredientGroups = ['addOns', 'toppings', 'fruits', 'flavors', 'creamFlavors', 'bottleFlavors'];
-  const defaultIngredients = Object.fromEntries(ingredientGroups.map(group => [group, [...(cfg[group] || [])]]));
-  const savedIngredients = (() => { try { return JSON.parse(localStorage.getItem('acai-ingredients-v1') || '{}'); } catch (err) { return {}; } })();
-  ingredientGroups.forEach(group => { if (Array.isArray(savedIngredients[group])) cfg[group] = savedIngredients[group]; });
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const money = n => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
@@ -171,30 +167,6 @@
     const url = `https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(whatsappMessage())}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  function renderAdminIngredients() {
-    const group = $('#ingredient-group').value;
-    $('#admin-ingredient-list').innerHTML = (cfg[group] || []).map((name, index) => `<div class="admin-ingredient"><span>${safe(name)}</span><button type="button" class="admin-remove" data-remove-ingredient="${index}" aria-label="Remover ${safe(name)}">Remover</button></div>`).join('') || '<p class="admin-empty">Nenhum ingrediente cadastrado.</p>';
-  }
-  function saveIngredients() {
-    const data = Object.fromEntries(ingredientGroups.map(group => [group, cfg[group] || []]));
-    localStorage.setItem('acai-ingredients-v1', JSON.stringify(data));
-    renderAdminIngredients();
-  }
-  function resetIngredients() {
-    ingredientGroups.forEach(group => { cfg[group] = [...defaultIngredients[group]]; });
-    localStorage.removeItem('acai-ingredients-v1');
-    renderAdminIngredients();
-    toast('Ingredientes restaurados ao padrão.');
-  }
-  function openAdmin() {
-    $('#admin-backdrop').classList.add('open');
-    document.body.style.overflow = 'hidden';
-    if ($('#admin-panel').hidden) setTimeout(() => $('#admin-password').focus(), 50);
-  }
-  function closeAdmin() {
-    $('#admin-backdrop').classList.remove('open');
-    document.body.style.overflow = '';
-  }
   function whatsappMessage() {
     const rows = cart.map(i => {
       const p = productById(i.productId); const details = [...(i.creamMode ? [`Opção: ${i.creamMode === 'plain' ? 'só creme' : 'só creme com adicionais'}`] : []), ...(i.creamFlavor ? [`Sabor: ${i.creamFlavor}`] : []), ...(i.bottleFlavor ? [`Sabor: ${i.bottleFlavor}`] : []), ...(i.flavors||[]).map(x=>`Sabor: ${x}`), ...(i.addOns||[]).map(x=>`Adicional: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`), ...(i.toppings||[]).map(x=>`Calda: ${x}`), ...(i.fruits||[]).map(x=>`Fruta: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`), ...(i.extraCream ? [`Creme extra: ${i.extraCream} (${money(i.extraCream*cfg.extraCreamPrice)})`] : [])];
@@ -205,29 +177,6 @@
   $('#category-pills').addEventListener('click', e => { const button = e.target.closest('[data-category]'); if (button) { category = button.dataset.category; renderCategories(); renderProducts(); } });
   $('#product-grid').addEventListener('click', e => { const button = e.target.closest('[data-product]'); if (button) openModal(button.dataset.product); });
   $('#open-cart').onclick = openCart; $('#close-cart').onclick = closeCart; $('#drawer-backdrop').onclick = closeCart;
-  $('#open-admin').onclick = openAdmin; $('#close-admin').onclick = closeAdmin;
-  $('#admin-backdrop').addEventListener('click', e => { if (e.target === $('#admin-backdrop')) closeAdmin(); });
-  function loginAdmin() {
-    if ($('#admin-password').value !== '101010') { $('#admin-error').textContent = 'Senha incorreta.'; return; }
-    $('#admin-login').hidden = true; $('#admin-panel').hidden = false; renderAdminIngredients();
-  }
-  $('#admin-login-button').onclick = loginAdmin;
-  $('#admin-password').addEventListener('keydown', e => { if (e.key === 'Enter') loginAdmin(); });
-  $('#ingredient-group').addEventListener('change', renderAdminIngredients);
-  $('#admin-add-form').addEventListener('submit', e => {
-    e.preventDefault();
-    const group = $('#ingredient-group').value;
-    const name = $('#ingredient-name').value.trim();
-    if (!name) return;
-    cfg[group] = cfg[group] || [];
-    if (cfg[group].some(value => value.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'))) { $('#ingredient-name').setCustomValidity('Esse ingrediente já existe.'); $('#ingredient-name').reportValidity(); $('#ingredient-name').setCustomValidity(''); return; }
-    cfg[group].push(name); $('#ingredient-name').value = ''; saveIngredients();
-  });
-  $('#admin-ingredient-list').addEventListener('click', e => {
-    const button = e.target.closest('[data-remove-ingredient]'); if (!button) return;
-    cfg[$('#ingredient-group').value].splice(Number(button.dataset.removeIngredient), 1); saveIngredients();
-  });
-  $('#reset-ingredients').onclick = resetIngredients;
   $('#close-modal').onclick = closeModal; $('#modal-backdrop').addEventListener('click', e => { if (e.target === $('#modal-backdrop')) closeModal(); });
   $('#cart-items').addEventListener('click', e => {
     const edit = e.target.closest('.edit-cart-item'); if (edit) { const item = cart.find(x => x.id === edit.dataset.id); if (item) openModal(item.productId, item); return; }
@@ -249,7 +198,7 @@
     if (total) total.textContent = money(orderTotal());
   });
   $('#drawer-footer').addEventListener('click', e => { if (e.target.closest('#begin-checkout')) goCheckout(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeCart(); closeAdmin(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeCart(); } });
   renderCategories(); renderProducts(); renderCart();
   const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { $$('.desktop-nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === entry.target.id)); } }), { rootMargin: '-35% 0px -55% 0px' });
   $$('.page-section[id]').forEach(section => observer.observe(section));
