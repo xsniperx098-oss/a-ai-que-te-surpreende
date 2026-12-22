@@ -25,4 +25,4 @@
 
 @media(max-width:650px){.hero{min-height:820px}.hero-art{top:520px;transform:translateX(50%) scale(.6)}}
 
-.cart-trigger .cart-icon{width:19px;height:19px;display:block;flex:none}.cream-extra-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0}.cream-extra-head .form-label{margin:0}.cream-extra-head .qty-control{margin:0}
+.cart-trigger .cart-icon{width:19px;height:19px;display:block;flex:none}
