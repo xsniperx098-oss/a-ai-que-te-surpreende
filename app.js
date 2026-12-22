@@ -135,7 +135,18 @@
     }));
     const refreshPrice = () => { const base = sizes.find(s => s.label === chosenSize).price; const creamGroup = $('[data-choice-group="creamFlavor"]'); const hasCreamFlavor = creamGroup && $('.choice-chip.selected', creamGroup); $('#modal-price').innerHTML = `${money(base + (hasCreamFlavor ? cfg.creamFlavorPrice : 0))} <small>por unidade</small>`; };
     $$('.option-card').forEach(b => b.addEventListener('click', () => { chosenSize = b.dataset.size; $$('.option-card').forEach(x => x.classList.toggle('selected', x === b)); refreshPrice(); }));
-    $$('.choice-chip').forEach(b => b.addEventListener('click', () => { const group = b.closest('.choice-list'), limit = Number(group.dataset.limit); if (group.dataset.choiceGroup === 'creamFlavor' || group.dataset.choiceGroup === 'bottleFlavor') { $$('.choice-chip.selected', group).forEach(x => x.classList.remove('selected')); b.classList.add('selected'); refreshPrice(); return; } if (!b.classList.contains('selected') && $$('.choice-chip.selected', group).length >= limit) return toast(`Você pode escolher até ${limit}.`); b.classList.toggle('selected'); }));
+    $$('.choice-chip').forEach(b => b.addEventListener('click', () => {
+      const group = b.closest('.choice-list'), limit = Number(group.dataset.limit);
+      if (group.dataset.choiceGroup === 'creamFlavor') {
+        const removeOptionalCream = modalProduct.id === 'acai' && b.classList.contains('selected');
+        $$('.choice-chip.selected', group).forEach(x => x.classList.remove('selected'));
+        if (!removeOptionalCream) b.classList.add('selected');
+        refreshPrice(); return;
+      }
+      if (group.dataset.choiceGroup === 'bottleFlavor') { $$('.choice-chip.selected', group).forEach(x => x.classList.remove('selected')); b.classList.add('selected'); return; }
+      if (!b.classList.contains('selected') && $$('.choice-chip.selected', group).length >= limit) return toast(`Você pode escolher até ${limit}.`);
+      b.classList.toggle('selected');
+    }));
     $('#save-product').onclick = () => {
       const choices = key => $$('.choice-list', $('#modal-content')).find(x => x.dataset.choiceGroup === key) ? $$('.choice-chip.selected', $$('.choice-list', $('#modal-content')).find(x => x.dataset.choiceGroup === key)).map(x => x.dataset.choice) : [];
       const creamFlavor = choices('creamFlavor')[0] || '';
