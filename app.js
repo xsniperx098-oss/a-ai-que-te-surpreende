@@ -16,6 +16,7 @@
   const getStored = (key, fallback) => { try { const value = JSON.parse(localStorage.getItem(key)); return value == null ? fallback : value; } catch (err) { return fallback; } };
   let cart = getStored('acai-cart-v1', []), category = 'Todos', modalProduct = null, editingId = null, checkoutStep = '', toastTimer;
   const delivery = getStored('acai-delivery-v1', { name: '', phone: '', street: '', number: '', neighborhood: '', reference: '', payment: 'Pix' });
+  const adminSessionKey = 'acai-admin-session-v1';
   let adminAccessToken = '', ingredientsReady = false;
   const hasSharedStore = () => Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey);
   function supabaseHeaders(token = '') {
@@ -35,6 +36,33 @@
     } catch (error) {
       console.error(error);
       $('#admin-error').textContent = 'Não consegui carregar os sabores compartilhados. Confira a configuração do Supabase.';
+    }
+  }
+  function rememberAdminSession(session) {
+    adminAccessToken = session.access_token;
+    localStorage.setItem(adminSessionKey, JSON.stringify({
+      access_token: session.access_token,
+      refresh_token: session.refresh_token,
+      expires_at: Date.now() + Number(session.expires_in || 3600) * 1000
+    }));
+  }
+  async function restoreAdminSession() {
+    if (!ingredientsReady || !hasSharedStore()) return;
+    let session = getStored(adminSessionKey, null);
+    if (!session || !session.access_token || !session.refresh_token) return;
+    try {
+      if (!session.expires_at || session.expires_at < Date.now() + 30000) {
+        const response = await fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/auth/v1/token?grant_type=refresh_token`, {
+          method: 'POST', headers: supabaseHeaders(), body: JSON.stringify({ refresh_token: session.refresh_token })
+        });
+        const refreshed = await response.json();
+        if (!response.ok || !refreshed.access_token) throw new Error('A sessão do admin expirou. Entre novamente.');
+        rememberAdminSession(refreshed);
+      } else adminAccessToken = session.access_token;
+      $('#admin-login').hidden = true; $('#admin-panel').hidden = false; renderAdminIngredients();
+    } catch (error) {
+      localStorage.removeItem(adminSessionKey); adminAccessToken = '';
+      $('#admin-error').textContent = error.message || 'Entre novamente no admin.';
     }
   }
   function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800); }
@@ -220,13 +248,16 @@
       const response = await fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/auth/v1/token?grant_type=password`, { method: 'POST', headers: supabaseHeaders(), body: JSON.stringify({ email, password }) });
       const session = await response.json();
       if (!response.ok || !session.access_token) throw new Error('E-mail ou senha incorretos.');
-      adminAccessToken = session.access_token;
+      rememberAdminSession(session);
       $('#admin-login').hidden = true; $('#admin-panel').hidden = false; $('#admin-error').textContent = ''; renderAdminIngredients();
     } catch (error) { $('#admin-error').textContent = error.message || 'Não consegui entrar no admin.'; }
   }
   $('#admin-login-button').onclick = loginAdmin;
   $('#admin-password').addEventListener('keydown', e => { if (e.key === 'Enter') loginAdmin(); });
   $('#admin-logout').onclick = () => {
+    const token = adminAccessToken;
+    if (token && hasSharedStore()) fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/auth/v1/logout`, { method: 'POST', headers: supabaseHeaders(token) }).catch(() => {});
+    localStorage.removeItem(adminSessionKey);
     adminAccessToken = ''; $('#admin-panel').hidden = true; $('#admin-login').hidden = false;
     $('#admin-email').value = ''; $('#admin-password').value = ''; closeAdmin();
   };
@@ -267,7 +298,7 @@
   });
   $('#drawer-footer').addEventListener('click', e => { if (e.target.closest('#begin-checkout')) goCheckout(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeCart(); closeAdmin(); } });
-  loadSharedIngredients().finally(() => { renderCategories(); renderProducts(); renderCart(); });
+  loadSharedIngredients().finally(async () => { await restoreAdminSession(); renderCategories(); renderProducts(); renderCart(); });
   const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { $$('.desktop-nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === entry.target.id)); } }), { rootMargin: '-35% 0px -55% 0px' });
   $$('.page-section[id]').forEach(section => observer.observe(section));
 })();
