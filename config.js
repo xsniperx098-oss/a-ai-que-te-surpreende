@@ -1,6 +1,6 @@
 /* Personalize esta configuração antes de publicar. WhatsApp deve conter DDI + DDD + número, somente dígitos. */
 window.STORE_CONFIG = {
-  whatsapp: "5582988274035", // 55 + DDD 82 + telefone informado
+  whatsapp: "558592917938", // 55 + DDD 85 + telefone informado
   deliveryFee: 2, // taxa fixa de entrega em reais
   extraCreamPrice: 3,
   cardFee: 1,

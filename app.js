@@ -1,6 +1,10 @@
 (() => {
   'use strict';
   const cfg = window.STORE_CONFIG;
+  const ingredientGroups = ['addOns', 'toppings', 'fruits', 'flavors', 'creamFlavors', 'bottleFlavors'];
+  const defaultIngredients = Object.fromEntries(ingredientGroups.map(group => [group, [...(cfg[group] || [])]]));
+  const savedIngredients = (() => { try { return JSON.parse(localStorage.getItem('acai-ingredients-v1') || '{}'); } catch (err) { return {}; } })();
+  ingredientGroups.forEach(group => { if (Array.isArray(savedIngredients[group])) cfg[group] = savedIngredients[group]; });
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const money = n => `R$ ${Number(n || 0).toFixed(2).replace('.', ',')}`;
@@ -37,7 +41,9 @@
     $('#product-grid').innerHTML = products.map(p => {
       const min = Math.min(...p.sizes.map(s => s.price)), max = Math.max(...p.sizes.map(s => s.price));
       const art = p.id === 'creme' ? 'cream' : p.id === 'garrafinha' ? 'bottle' : '';
-      return `<article class="product-card"><div class="product-art"><div class="product-placeholder ${art}"></div><span class="product-art-label">FOTO DO PRODUTO</span></div><div class="product-info"><span class="product-category">${safe(p.category.toUpperCase())}</span><h3>${safe(p.name)}</h3><p>${safe(p.description)}</p><div class="product-bottom"><span class="product-price">${min === max ? money(min) : `${money(min)} <small>— ${money(max)}</small>`}</span><button class="add-button" data-product="${safe(p.id)}">+ Personalizar</button></div></div></article>`;
+      const photo = p.id === 'acai' ? { src: 'assets/products/acai-e-creme.jpeg', alt: 'Açaí com creme, morango, banana e leite em pó' } : p.id === 'creme' ? { src: 'assets/products/so-creme.jpeg', alt: 'Pote de creme de açaí e morango' } : p.id === 'garrafinha' ? { src: 'assets/products/garrafinha.jpeg', alt: 'Garrafinha de açaí gelada' } : null;
+      const artMarkup = photo ? `<img class="product-photo" src="${photo.src}" alt="${photo.alt}" />` : `<div class="product-placeholder ${art}"></div><span class="product-art-label">FOTO DO PRODUTO</span>`;
+      return `<article class="product-card"><div class="product-art">${artMarkup}</div><div class="product-info"><span class="product-category">${safe(p.category.toUpperCase())}</span><h3>${safe(p.name)}</h3><p>${safe(p.description)}</p><div class="product-bottom"><span class="product-price">${min === max ? money(min) : `${money(min)} <small>— ${money(max)}</small>`}</span><button class="add-button" data-product="${safe(p.id)}">+ Personalizar</button></div></div></article>`;
     }).join('');
   }
   function renderCart() {
@@ -69,7 +75,7 @@
     let creamMode = original.creamMode || ((original.addOns || []).length || (original.toppings || []).length || (original.fruits || []).length || original.extraCream ? 'with-addons' : 'plain');
     const field = (title, values, key, limit, selected) => `<label class="form-label">${title}</label><div class="choice-list" data-choice-group="${key}" data-limit="${limit}">${values.map(v => `<button type="button" class="choice-chip ${(selected || []).indexOf(v) >= 0 ? 'selected' : ''}" data-choice="${safe(v)}">${safe(v)}${hasOwn(cfg.additionalPrices, v) ? ` · ${money(cfg.additionalPrices[v])}` : ''}</button>`).join('')}</div>`;
     const creamModeMarkup = modalProduct.id === 'creme' ? `<label class="form-label">COMO VOCÊ PREFERE?</label><div class="cream-mode-options"><button type="button" class="cream-mode-option ${creamMode === 'plain' ? 'selected' : ''}" data-cream-mode="plain">Só creme</button><button type="button" class="cream-mode-option ${creamMode === 'with-addons' ? 'selected' : ''}" data-cream-mode="with-addons">Só creme com adicionais</button></div>` : '';
-    const creamFlavorMarkup = modalProduct.id === 'creme' ? `${field('ESCOLHA O SABOR', cfg.creamFlavors || [], 'creamFlavor', 1, original.creamFlavor ? [original.creamFlavor] : [])}<a href="#" class="cream-flavors-whatsapp" id="cream-flavors-whatsapp">Mais cremes? Fale com o vendedor no WhatsApp</a>` : '';
+    const creamFlavorMarkup = modalProduct.id === 'creme' ? field('ESCOLHA O SABOR', cfg.creamFlavors || [], 'creamFlavor', 1, original.creamFlavor ? [original.creamFlavor] : []) : '';
     const bottleFlavorMarkup = modalProduct.id === 'garrafinha' ? field('ESCOLHA O SABOR', cfg.bottleFlavors || [], 'bottleFlavor', 1, original.bottleFlavor ? [original.bottleFlavor] : []) : '';
     const extrasMarkup = modalProduct.id === 'garrafinha' ? '' : `${cfg.flavors.length ? `${field('SABORES', cfg.flavors, 'flavors', 2, original.flavors || [])}<div class="choice-hint">Escolha até 2 sabores.</div>` : ''}${field('ADICIONAIS', cfg.addOns, 'addOns', 4, original.addOns || [])}<div class="choice-hint">${isAcai ? 'Açaí inclui até 4 adicionais e 1 calda.' : 'Escolha até 4 adicionais.'} Itens sem preço cadastrado ficam a combinar.</div>${field('COBERTURA / CALDA', cfg.toppings, 'toppings', 1, original.toppings || [])}${field('FRUTA', cfg.fruits, 'fruits', 1, original.fruits || [])}<div class="cream-extra-head"><label class="form-label">CREME EXTRA · ${money(cfg.extraCreamPrice)} CADA</label><a href="#" class="cream-inquiry" id="cream-inquiry">✓ Consultar sabores</a></div><div class="qty-control"><button type="button" id="cream-minus">−</button><span id="cream-qty">${original.extraCream || 0}</span><button type="button" id="cream-plus">+</button></div>`;
     const hideCreamExtras = modalProduct.id === 'creme' && creamMode === 'plain';
@@ -165,6 +171,30 @@
     const url = `https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(whatsappMessage())}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   }
+  function renderAdminIngredients() {
+    const group = $('#ingredient-group').value;
+    $('#admin-ingredient-list').innerHTML = (cfg[group] || []).map((name, index) => `<div class="admin-ingredient"><span>${safe(name)}</span><button type="button" class="admin-remove" data-remove-ingredient="${index}" aria-label="Remover ${safe(name)}">Remover</button></div>`).join('') || '<p class="admin-empty">Nenhum ingrediente cadastrado.</p>';
+  }
+  function saveIngredients() {
+    const data = Object.fromEntries(ingredientGroups.map(group => [group, cfg[group] || []]));
+    localStorage.setItem('acai-ingredients-v1', JSON.stringify(data));
+    renderAdminIngredients();
+  }
+  function resetIngredients() {
+    ingredientGroups.forEach(group => { cfg[group] = [...defaultIngredients[group]]; });
+    localStorage.removeItem('acai-ingredients-v1');
+    renderAdminIngredients();
+    toast('Ingredientes restaurados ao padrão.');
+  }
+  function openAdmin() {
+    $('#admin-backdrop').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    if ($('#admin-panel').hidden) setTimeout(() => $('#admin-password').focus(), 50);
+  }
+  function closeAdmin() {
+    $('#admin-backdrop').classList.remove('open');
+    document.body.style.overflow = '';
+  }
   function whatsappMessage() {
     const rows = cart.map(i => {
       const p = productById(i.productId); const details = [...(i.creamMode ? [`Opção: ${i.creamMode === 'plain' ? 'só creme' : 'só creme com adicionais'}`] : []), ...(i.creamFlavor ? [`Sabor: ${i.creamFlavor}`] : []), ...(i.bottleFlavor ? [`Sabor: ${i.bottleFlavor}`] : []), ...(i.flavors||[]).map(x=>`Sabor: ${x}`), ...(i.addOns||[]).map(x=>`Adicional: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`), ...(i.toppings||[]).map(x=>`Calda: ${x}`), ...(i.fruits||[]).map(x=>`Fruta: ${x}${hasOwn(cfg.additionalPrices,x)?` (${money(cfg.additionalPrices[x])})`:''}`), ...(i.extraCream ? [`Creme extra: ${i.extraCream} (${money(i.extraCream*cfg.extraCreamPrice)})`] : [])];
@@ -175,6 +205,29 @@
   $('#category-pills').addEventListener('click', e => { const button = e.target.closest('[data-category]'); if (button) { category = button.dataset.category; renderCategories(); renderProducts(); } });
   $('#product-grid').addEventListener('click', e => { const button = e.target.closest('[data-product]'); if (button) openModal(button.dataset.product); });
   $('#open-cart').onclick = openCart; $('#close-cart').onclick = closeCart; $('#drawer-backdrop').onclick = closeCart;
+  $('#open-admin').onclick = openAdmin; $('#close-admin').onclick = closeAdmin;
+  $('#admin-backdrop').addEventListener('click', e => { if (e.target === $('#admin-backdrop')) closeAdmin(); });
+  function loginAdmin() {
+    if ($('#admin-password').value !== '101010') { $('#admin-error').textContent = 'Senha incorreta.'; return; }
+    $('#admin-login').hidden = true; $('#admin-panel').hidden = false; renderAdminIngredients();
+  }
+  $('#admin-login-button').onclick = loginAdmin;
+  $('#admin-password').addEventListener('keydown', e => { if (e.key === 'Enter') loginAdmin(); });
+  $('#ingredient-group').addEventListener('change', renderAdminIngredients);
+  $('#admin-add-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const group = $('#ingredient-group').value;
+    const name = $('#ingredient-name').value.trim();
+    if (!name) return;
+    cfg[group] = cfg[group] || [];
+    if (cfg[group].some(value => value.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'))) { $('#ingredient-name').setCustomValidity('Esse ingrediente já existe.'); $('#ingredient-name').reportValidity(); $('#ingredient-name').setCustomValidity(''); return; }
+    cfg[group].push(name); $('#ingredient-name').value = ''; saveIngredients();
+  });
+  $('#admin-ingredient-list').addEventListener('click', e => {
+    const button = e.target.closest('[data-remove-ingredient]'); if (!button) return;
+    cfg[$('#ingredient-group').value].splice(Number(button.dataset.removeIngredient), 1); saveIngredients();
+  });
+  $('#reset-ingredients').onclick = resetIngredients;
   $('#close-modal').onclick = closeModal; $('#modal-backdrop').addEventListener('click', e => { if (e.target === $('#modal-backdrop')) closeModal(); });
   $('#cart-items').addEventListener('click', e => {
     const edit = e.target.closest('.edit-cart-item'); if (edit) { const item = cart.find(x => x.id === edit.dataset.id); if (item) openModal(item.productId, item); return; }
@@ -196,7 +249,7 @@
     if (total) total.textContent = money(orderTotal());
   });
   $('#drawer-footer').addEventListener('click', e => { if (e.target.closest('#begin-checkout')) goCheckout(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeCart(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeCart(); closeAdmin(); } });
   renderCategories(); renderProducts(); renderCart();
   const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { $$('.desktop-nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === entry.target.id)); } }), { rootMargin: '-35% 0px -55% 0px' });
   $$('.page-section[id]').forEach(section => observer.observe(section));
